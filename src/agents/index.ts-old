@@ -1,0 +1,16 @@
+class Agent {
+    constructor() {
+        // Initialize any necessary properties for the Agent class
+    }
+
+    createAgent(agentConfig) {
+        // Logic to create a new agent based on the provided configuration
+    }
+
+    executeTask(task) {
+        // Logic to execute a given task using the agent
+    }
+}
+
+export default Agent;
+export { PandaAgent } from "./pandaAgent";
