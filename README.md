@@ -12,6 +12,8 @@ Panda AI provides:
 - Unified `Panda AI` chat mode with automatic model routing and failover
 - Streaming responses in Panda AI mode
 - Session memory for multi-turn context in Panda AI mode
+- Explicit ChatGPT model support (configurable)
+- GitHub Models support via `GITHUB_TOKEN`
 - Agent planning endpoint: `POST /api/agent/plan`
 - Companion chat endpoint: `POST /api/companion/chat`
 - Universal chat endpoint: `POST /api/panda/chat`
@@ -114,6 +116,7 @@ Create `.env` in the project root:
 
 ```env
 OPENAI_API_KEY=your_openai_key_here
+CHATGPT_MODEL=gpt-4o
 OPENAI_MODEL=gpt-4o-mini
 CODEX_MODEL=gpt-5-codex
 
@@ -122,6 +125,10 @@ ANTHROPIC_MODEL=claude-3-5-sonnet-latest
 
 DEEPSEEK_API_KEY=your_deepseek_key_here
 DEEPSEEK_MODEL=deepseek-chat
+
+GITHUB_TOKEN=your_github_token_here
+GITHUB_MODEL=openai/gpt-4.1-mini
+GITHUB_MODELS_BASE_URL=https://models.inference.ai.azure.com
 
 HUGGINGFACE_API_KEY=your_huggingface_key_here
 HUGGINGFACE_MODEL=mistralai/Mistral-7B-Instruct-v0.1
@@ -133,6 +140,8 @@ Notes:
 - Keep each value on a single line.
 - Do not append inline comments to environment variable lines.
 - If API keys are missing or invalid, the app still works via local fallback responses.
+- For GitHub Models, use a token with access to GitHub Models.
+- GitHub Copilot chat subscriptions are not a direct public API; use GitHub Models token access for Panda AI provider routing.
 
 ## Run the Web UI
 

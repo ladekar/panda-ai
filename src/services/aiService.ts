@@ -7,12 +7,14 @@ dotenv.config();
 export class AIService implements IAIService {
   private client?: OpenAI;
   private deepseekClient?: OpenAI;
+  private githubModelsClient?: OpenAI;
 
   private maxRetries = 3;
   private baseDelayMs = 500; // initial backoff
 
   private hfApiKey = process.env.HUGGINGFACE_API_KEY || "";
   private hfModel = process.env.HUGGINGFACE_MODEL || "gpt2"; // fallback HF model
+  private chatgptModel = process.env.CHATGPT_MODEL || "gpt-4o";
   private openaiModel = process.env.OPENAI_MODEL || "gpt-4o-mini";
   private codexModel = process.env.CODEX_MODEL || "gpt-5-codex";
 
@@ -21,6 +23,10 @@ export class AIService implements IAIService {
 
   private anthropicApiKey = process.env.ANTHROPIC_API_KEY || "";
   private anthropicModel = process.env.ANTHROPIC_MODEL || "claude-3-5-sonnet-latest";
+
+  private githubToken = process.env.GITHUB_TOKEN || "";
+  private githubModel = process.env.GITHUB_MODEL || "openai/gpt-4.1-mini";
+  private githubModelsBaseUrl = process.env.GITHUB_MODELS_BASE_URL || "https://models.inference.ai.azure.com";
 
   constructor(apiKey = process.env.OPENAI_API_KEY || "") {
     if (apiKey) {
@@ -35,6 +41,12 @@ export class AIService implements IAIService {
       this.deepseekClient = new OpenAI({
         apiKey: this.deepseekApiKey,
         baseURL: "https://api.deepseek.com"
+      });
+    }
+    if (this.githubToken) {
+      this.githubModelsClient = new OpenAI({
+        apiKey: this.githubToken,
+        baseURL: this.githubModelsBaseUrl
       });
     }
   }
@@ -77,12 +89,20 @@ export class AIService implements IAIService {
     return this.queryOpenAIWithClient(this.client, this.openaiModel, prompt);
   }
 
+  private async queryChatGPT(prompt: string): Promise<string | null> {
+    return this.queryOpenAIWithClient(this.client, this.chatgptModel, prompt);
+  }
+
   private async queryCodex(prompt: string): Promise<string | null> {
     return this.queryOpenAIWithClient(this.client, this.codexModel, prompt);
   }
 
   private async queryDeepSeek(prompt: string): Promise<string | null> {
     return this.queryOpenAIWithClient(this.deepseekClient, this.deepseekModel, prompt);
+  }
+
+  private async queryGitHubModels(prompt: string): Promise<string | null> {
+    return this.queryOpenAIWithClient(this.githubModelsClient, this.githubModel, prompt);
   }
 
   private async queryAnthropic(prompt: string): Promise<string | null> {
@@ -164,15 +184,19 @@ export class AIService implements IAIService {
 
     const codingFirst = [
       { id: "openai-codex", run: () => this.queryCodex(prompt), provider: "openai", model: this.codexModel },
+      { id: "chatgpt", run: () => this.queryChatGPT(prompt), provider: "openai", model: this.chatgptModel },
       { id: "deepseek", run: () => this.queryDeepSeek(prompt), provider: "deepseek", model: this.deepseekModel },
+      { id: "github-models", run: () => this.queryGitHubModels(prompt), provider: "github-models", model: this.githubModel },
       { id: "openai", run: () => this.queryOpenAI(prompt), provider: "openai", model: this.openaiModel },
       { id: "anthropic", run: () => this.queryAnthropic(prompt), provider: "anthropic", model: this.anthropicModel },
       { id: "huggingface", run: () => this.queryHuggingFace(prompt), provider: "huggingface", model: this.hfModel }
     ];
 
     const generalFirst = [
+      { id: "chatgpt", run: () => this.queryChatGPT(prompt), provider: "openai", model: this.chatgptModel },
       { id: "openai", run: () => this.queryOpenAI(prompt), provider: "openai", model: this.openaiModel },
       { id: "anthropic", run: () => this.queryAnthropic(prompt), provider: "anthropic", model: this.anthropicModel },
+      { id: "github-models", run: () => this.queryGitHubModels(prompt), provider: "github-models", model: this.githubModel },
       { id: "deepseek", run: () => this.queryDeepSeek(prompt), provider: "deepseek", model: this.deepseekModel },
       { id: "openai-codex", run: () => this.queryCodex(prompt), provider: "openai", model: this.codexModel },
       { id: "huggingface", run: () => this.queryHuggingFace(prompt), provider: "huggingface", model: this.hfModel }
