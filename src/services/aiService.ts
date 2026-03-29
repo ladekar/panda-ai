@@ -6,12 +6,21 @@ dotenv.config();
 
 export class AIService implements IAIService {
   private client?: OpenAI;
+  private deepseekClient?: OpenAI;
 
   private maxRetries = 3;
   private baseDelayMs = 500; // initial backoff
 
   private hfApiKey = process.env.HUGGINGFACE_API_KEY || "";
   private hfModel = process.env.HUGGINGFACE_MODEL || "gpt2"; // fallback HF model
+  private openaiModel = process.env.OPENAI_MODEL || "gpt-4o-mini";
+  private codexModel = process.env.CODEX_MODEL || "gpt-5-codex";
+
+  private deepseekApiKey = process.env.DEEPSEEK_API_KEY || "";
+  private deepseekModel = process.env.DEEPSEEK_MODEL || "deepseek-chat";
+
+  private anthropicApiKey = process.env.ANTHROPIC_API_KEY || "";
+  private anthropicModel = process.env.ANTHROPIC_MODEL || "claude-3-5-sonnet-latest";
 
   constructor(apiKey = process.env.OPENAI_API_KEY || "") {
     if (apiKey) {
@@ -22,16 +31,22 @@ export class AIService implements IAIService {
     if (!this.hfApiKey) {
       console.info("HUGGINGFACE_API_KEY not set — Hugging Face fallback disabled");
     }
+    if (this.deepseekApiKey) {
+      this.deepseekClient = new OpenAI({
+        apiKey: this.deepseekApiKey,
+        baseURL: "https://api.deepseek.com"
+      });
+    }
   }
 
-  private async queryOpenAI(prompt: string): Promise<string | null> {
-    if (!this.client) return null;
+  private async queryOpenAIWithClient(client: OpenAI | undefined, model: string, prompt: string): Promise<string | null> {
+    if (!client) return null;
     let attempt = 0;
     while (attempt < this.maxRetries) {
       attempt += 1;
       try {
-        const res = await this.client.chat.completions.create({
-          model: "gpt-3.5-turbo",
+        const res = await client.chat.completions.create({
+          model,
           messages: [{ role: "user", content: prompt }]
         });
 
@@ -51,11 +66,56 @@ export class AIService implements IAIService {
         }
 
         // For other errors, log and give up on OpenAI
-        console.error("OpenAI API error (giving up):", err?.message || err);
+        console.error(`Model ${model} failed (giving up):`, err?.message || err);
         return null;
       }
     }
     return null;
+  }
+
+  private async queryOpenAI(prompt: string): Promise<string | null> {
+    return this.queryOpenAIWithClient(this.client, this.openaiModel, prompt);
+  }
+
+  private async queryCodex(prompt: string): Promise<string | null> {
+    return this.queryOpenAIWithClient(this.client, this.codexModel, prompt);
+  }
+
+  private async queryDeepSeek(prompt: string): Promise<string | null> {
+    return this.queryOpenAIWithClient(this.deepseekClient, this.deepseekModel, prompt);
+  }
+
+  private async queryAnthropic(prompt: string): Promise<string | null> {
+    if (!this.anthropicApiKey) return null;
+    try {
+      const resp = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "x-api-key": this.anthropicApiKey,
+          "anthropic-version": "2023-06-01",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          model: this.anthropicModel,
+          max_tokens: 1024,
+          messages: [{ role: "user", content: prompt }]
+        })
+      });
+
+      if (!resp.ok) {
+        console.warn(`Anthropic responded with ${resp.status}`);
+        return null;
+      }
+
+      const data: any = await resp.json();
+      const text = Array.isArray(data?.content)
+        ? data.content.find((c: any) => c?.type === "text")?.text
+        : null;
+      return text ? text.trim() : null;
+    } catch (err: any) {
+      console.error("Anthropic error:", err?.message || err);
+      return null;
+    }
   }
 
   private async queryHuggingFace(prompt: string): Promise<string | null> {
@@ -98,17 +158,57 @@ export class AIService implements IAIService {
     return `Local fallback response — echo: ${prompt}`;
   }
 
-  async query(prompt: string): Promise<AIResponse> {
-    // 1) Try OpenAI
-    const fromOpenAI = await this.queryOpenAI(prompt);
-    if (fromOpenAI) return { text: fromOpenAI };
+  private buildAttemptOrder(prompt: string): Array<{ id: string; run: () => Promise<string | null>; provider: string; model: string }> {
+    const p = prompt.toLowerCase();
+    const codingHint = /(code|bug|debug|typescript|python|javascript|refactor|algorithm|compile|test)/.test(p);
 
-    // 2) Try Hugging Face
-    const fromHF = await this.queryHuggingFace(prompt);
-    if (fromHF) return { text: fromHF };
+    const codingFirst = [
+      { id: "openai-codex", run: () => this.queryCodex(prompt), provider: "openai", model: this.codexModel },
+      { id: "deepseek", run: () => this.queryDeepSeek(prompt), provider: "deepseek", model: this.deepseekModel },
+      { id: "openai", run: () => this.queryOpenAI(prompt), provider: "openai", model: this.openaiModel },
+      { id: "anthropic", run: () => this.queryAnthropic(prompt), provider: "anthropic", model: this.anthropicModel },
+      { id: "huggingface", run: () => this.queryHuggingFace(prompt), provider: "huggingface", model: this.hfModel }
+    ];
 
-    // 3) Local/mock fallback
+    const generalFirst = [
+      { id: "openai", run: () => this.queryOpenAI(prompt), provider: "openai", model: this.openaiModel },
+      { id: "anthropic", run: () => this.queryAnthropic(prompt), provider: "anthropic", model: this.anthropicModel },
+      { id: "deepseek", run: () => this.queryDeepSeek(prompt), provider: "deepseek", model: this.deepseekModel },
+      { id: "openai-codex", run: () => this.queryCodex(prompt), provider: "openai", model: this.codexModel },
+      { id: "huggingface", run: () => this.queryHuggingFace(prompt), provider: "huggingface", model: this.hfModel }
+    ];
+
+    return codingHint ? codingFirst : generalFirst;
+  }
+
+  async queryUnified(prompt: string): Promise<AIResponse> {
+    const attempts: string[] = [];
+    const order = this.buildAttemptOrder(prompt);
+
+    for (const candidate of order) {
+      attempts.push(`${candidate.provider}:${candidate.model}`);
+      const text = await candidate.run();
+      if (text) {
+        return {
+          text,
+          provider: candidate.provider,
+          model: candidate.model,
+          attempts
+        };
+      }
+    }
+
     const mock = await this.localMock(prompt);
-    return { text: mock };
+    attempts.push("local:mock");
+    return {
+      text: mock,
+      provider: "local",
+      model: "mock",
+      attempts
+    };
+  }
+
+  async query(prompt: string): Promise<AIResponse> {
+    return this.queryUnified(prompt);
   }
 }

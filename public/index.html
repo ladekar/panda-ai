@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Panda AI</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 20px 32px;
+      background: #161b27;
+      border-bottom: 1px solid #2d3748;
+    }
+    header h1 { font-size: 1.5rem; font-weight: 700; color: #63b3ed; }
+    header span { font-size: 0.85rem; color: #718096; }
+
+    .tabs {
+      display: flex;
+      gap: 0;
+      padding: 0 32px;
+      background: #161b27;
+      border-bottom: 1px solid #2d3748;
+    }
+    .tab-btn {
+      padding: 12px 28px;
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      color: #718096;
+      cursor: pointer;
+      font-size: 0.95rem;
+      font-weight: 500;
+      transition: color .2s, border-color .2s;
+    }
+    .tab-btn.active {
+      color: #63b3ed;
+      border-bottom-color: #63b3ed;
+    }
+    .tab-btn:hover:not(.active) { color: #a0aec0; }
+
+    main { flex: 1; padding: 32px; max-width: 860px; width: 100%; margin: 0 auto; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: flex; flex-direction: column; gap: 20px; }
+
+    /* ── Agent panel ── */
+    .input-row { display: flex; gap: 10px; }
+    .input-row input, textarea {
+      flex: 1;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid #2d3748;
+      background: #1a202c;
+      color: #e2e8f0;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .input-row input:focus, textarea:focus { border-color: #63b3ed; }
+
+    button.send-btn, button.plan-btn, button.secondary-btn {
+      padding: 10px 22px;
+      background: #3182ce;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.95rem;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: background .2s;
+    }
+    button.send-btn:hover, button.plan-btn:hover { background: #2b6cb0; }
+    button.secondary-btn {
+      background: #2d3748;
+      color: #cbd5e0;
+      padding: 10px 16px;
+    }
+    button.secondary-btn:hover { background: #1a202c; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+
+    .result-box {
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      border-radius: 10px;
+      padding: 18px;
+      min-height: 120px;
+      white-space: pre-wrap;
+      font-size: 0.95rem;
+      line-height: 1.7;
+      color: #a0aec0;
+    }
+    .result-box.loaded { color: #e2e8f0; }
+
+    .provider-badge {
+      font-size: 0.75rem;
+      color: #48bb78;
+      text-align: right;
+      min-height: 18px;
+    }
+
+    /* ── Companion chat panel ── */
+    .chat-window {
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      border-radius: 10px;
+      padding: 18px;
+      height: 420px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .chat-msg { display: flex; gap: 10px; align-items: flex-start; }
+    .chat-msg.user { flex-direction: row-reverse; }
+
+    .avatar {
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1rem;
+      flex-shrink: 0;
+    }
+    .avatar.panda { background: #2d3748; }
+    .avatar.user-av { background: #2b6cb0; }
+
+    .bubble {
+      max-width: 75%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      line-height: 1.6;
+      white-space: pre-wrap;
+    }
+    .chat-msg.panda .bubble { background: #2d3748; color: #e2e8f0; border-bottom-left-radius: 4px; }
+    .chat-msg.user .bubble  { background: #2b6cb0; color: #fff; border-bottom-right-radius: 4px; }
+
+    .typing { color: #718096; font-size: 0.85rem; font-style: italic; }
+
+    .chat-input-row { display: flex; gap: 10px; }
+    .chat-input-row textarea {
+      resize: none;
+      height: 48px;
+      padding: 12px 14px;
+    }
+
+    .section-label {
+      font-size: 0.8rem;
+      color: #718096;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <span style="font-size:2rem">🐼</span>
+  <div>
+    <h1>Panda AI</h1>
+    <span>Agentic AI &amp; BABT AI Companion</span>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn" data-tab="panda">🧠 Panda AI</button>
+  <button class="tab-btn active" data-tab="agent">🤖 Agent Planner</button>
+  <button class="tab-btn" data-tab="companion">💬 AI Companion</button>
+</div>
+
+<main>
+
+  <!-- ── Unified Panda AI Panel ──────────────────────────────────────────── -->
+  <section class="tab-panel" id="tab-panda">
+    <p class="section-label">Unified chat with automatic model routing and failover</p>
+    <div class="chat-window" id="panda-window">
+      <div class="chat-msg panda">
+        <div class="avatar panda">🐼</div>
+        <div class="bubble">Hi, I am Panda AI. Ask anything: coding, writing, planning, debugging, or research.</div>
+      </div>
+    </div>
+    <div class="provider-badge" id="panda-badge"></div>
+    <div class="chat-input-row">
+      <textarea id="panda-input" placeholder="Ask anything. Panda AI will auto-select the best available model."></textarea>
+      <button class="secondary-btn" id="panda-reset-btn" onclick="resetPandaSession()">Reset Context</button>
+      <button class="send-btn" id="panda-btn" onclick="sendPandaChat()">Ask Panda AI</button>
+    </div>
+  </section>
+
+  <!-- ── Agent Panel ─────────────────────────────────────────────────────── -->
+  <section class="tab-panel active" id="tab-agent">
+    <p class="section-label">Give the agent a task — it will produce an action plan</p>
+    <div class="input-row">
+      <input id="agent-task" type="text" placeholder="e.g. build a job finder prototype" />
+      <button class="plan-btn" id="agent-btn" onclick="runAgent()">Generate Plan</button>
+    </div>
+    <div class="result-box" id="agent-result">Your plan will appear here…</div>
+    <div class="provider-badge" id="agent-badge"></div>
+  </section>
+
+  <!-- ── Companion Panel ────────────────────────────────────────────────── -->
+  <section class="tab-panel" id="tab-companion">
+    <p class="section-label">Chat with your BABT AI Companion</p>
+    <div class="chat-window" id="chat-window">
+      <div class="chat-msg panda">
+        <div class="avatar panda">🐼</div>
+        <div class="bubble">Hey! I'm your Panda AI Companion. Ask me anything — I'm here to help.</div>
+      </div>
+    </div>
+    <div class="chat-input-row">
+      <textarea id="chat-input" placeholder="Type a message… (Enter to send, Shift+Enter for newline)"></textarea>
+      <button class="send-btn" id="chat-btn" onclick="sendChat()">Send</button>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  // ── Tab switching ─────────────────────────────────────────────────────────
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  // Session id to keep Panda AI memory across turns in this browser.
+  const pandaSessionId = (() => {
+    const key = "panda_ai_session_id";
+    const existing = localStorage.getItem(key);
+    if (existing) return existing;
+    const created = "sess_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem(key, created);
+    return created;
+  })();
+
+  // ── Agent Planner ─────────────────────────────────────────────────────────
+  async function runAgent() {
+    const task = document.getElementById("agent-task").value.trim();
+    if (!task) return;
+
+    const btn = document.getElementById("agent-btn");
+    const box = document.getElementById("agent-result");
+    const badge = document.getElementById("agent-badge");
+
+    btn.disabled = true;
+    box.textContent = "Thinking…";
+    box.classList.remove("loaded");
+    badge.textContent = "";
+
+    try {
+      const res = await fetch("/api/agent/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Unknown error");
+      box.textContent = data.plan;
+      box.classList.add("loaded");
+      badge.textContent = "✓ Plan generated";
+    } catch (err) {
+      box.textContent = "Error: " + err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  document.getElementById("agent-task").addEventListener("keydown", e => {
+    if (e.key === "Enter") runAgent();
+  });
+
+  // ── Companion Chat ────────────────────────────────────────────────────────
+  function appendMessage(role, text) {
+    const win = document.getElementById("chat-window");
+    const msg = document.createElement("div");
+    msg.className = "chat-msg " + role;
+
+    const av = document.createElement("div");
+    av.className = "avatar " + (role === "panda" ? "panda" : "user-av");
+    av.textContent = role === "panda" ? "🐼" : "🧑";
+
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.textContent = text;
+
+    msg.appendChild(av);
+    msg.appendChild(bubble);
+    win.appendChild(msg);
+    win.scrollTop = win.scrollHeight;
+    return bubble;
+  }
+
+  function showTyping() {
+    const win = document.getElementById("chat-window");
+    const el = document.createElement("div");
+    el.className = "typing";
+    el.id = "typing-indicator";
+    el.textContent = "Panda AI is thinking…";
+    win.appendChild(el);
+    win.scrollTop = win.scrollHeight;
+  }
+
+  function removeTyping() {
+    document.getElementById("typing-indicator")?.remove();
+  }
+
+  function appendMessageToWindow(windowId, role, text) {
+    const win = document.getElementById(windowId);
+    const msg = document.createElement("div");
+    msg.className = "chat-msg " + role;
+
+    const av = document.createElement("div");
+    av.className = "avatar " + (role === "panda" ? "panda" : "user-av");
+    av.textContent = role === "panda" ? "🐼" : "🧑";
+
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.textContent = text;
+
+    msg.appendChild(av);
+    msg.appendChild(bubble);
+    win.appendChild(msg);
+    win.scrollTop = win.scrollHeight;
+  }
+
+  function showTypingFor(windowId, text, id) {
+    const win = document.getElementById(windowId);
+    const el = document.createElement("div");
+    el.className = "typing";
+    el.id = id;
+    el.textContent = text;
+    win.appendChild(el);
+    win.scrollTop = win.scrollHeight;
+  }
+
+  function removeTypingById(id) {
+    document.getElementById(id)?.remove();
+  }
+
+  async function sendChat() {
+    const input = document.getElementById("chat-input");
+    const message = input.value.trim();
+    if (!message) return;
+
+    const btn = document.getElementById("chat-btn");
+    input.value = "";
+    btn.disabled = true;
+
+    appendMessage("user", message);
+    showTyping();
+
+    try {
+      const res = await fetch("/api/companion/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message })
+      });
+      const data = await res.json();
+      removeTyping();
+      if (!res.ok) throw new Error(data.error || "Unknown error");
+      appendMessage("panda", data.reply);
+    } catch (err) {
+      removeTyping();
+      appendMessage("panda", "Sorry, something went wrong: " + err.message);
+    } finally {
+      btn.disabled = false;
+      input.focus();
+    }
+  }
+
+  document.getElementById("chat-input").addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendChat();
+    }
+  });
+
+  async function sendPandaChat() {
+    const input = document.getElementById("panda-input");
+    const message = input.value.trim();
+    if (!message) return;
+
+    const btn = document.getElementById("panda-btn");
+    const badge = document.getElementById("panda-badge");
+    const resetBtn = document.getElementById("panda-reset-btn");
+    input.value = "";
+    btn.disabled = true;
+    resetBtn.disabled = true;
+    badge.textContent = "";
+
+    appendMessageToWindow("panda-window", "user", message);
+    showTypingFor("panda-window", "Panda AI is selecting the best available model...", "panda-typing");
+    appendMessageToWindow("panda-window", "panda", "");
+    const streamBubble = document.querySelector("#panda-window .chat-msg:last-child .bubble");
+
+    try {
+      const res = await fetch("/api/panda/chat/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, sessionId: pandaSessionId })
+      });
+
+      if (!res.ok || !res.body) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || "Unknown error");
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const evt = JSON.parse(line);
+          if (evt.type === "meta") {
+            const provider = evt.provider || "unknown";
+            const model = evt.model || "unknown";
+            const hops = Array.isArray(evt.attempts) ? evt.attempts.length : 0;
+            badge.textContent = `Model: ${provider}/${model}${hops ? ` | attempts: ${hops}` : ""}`;
+          }
+          if (evt.type === "chunk" && streamBubble) {
+            streamBubble.textContent += evt.chunk;
+          }
+        }
+      }
+
+      removeTypingById("panda-typing");
+    } catch (err) {
+      removeTypingById("panda-typing");
+      appendMessageToWindow("panda-window", "panda", "Sorry, something went wrong: " + err.message);
+    } finally {
+      btn.disabled = false;
+      resetBtn.disabled = false;
+      input.focus();
+    }
+  }
+
+  async function resetPandaSession() {
+    const badge = document.getElementById("panda-badge");
+    const win = document.getElementById("panda-window");
+    const btn = document.getElementById("panda-reset-btn");
+    btn.disabled = true;
+
+    try {
+      await fetch("/api/panda/session/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: pandaSessionId })
+      });
+      win.innerHTML = "";
+      appendMessageToWindow("panda-window", "panda", "Session reset. Fresh context is ready.");
+      badge.textContent = "Context reset";
+    } catch (err) {
+      badge.textContent = "Could not reset context";
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  document.getElementById("panda-input").addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendPandaChat();
+    }
+  });
+</script>
+</body>
+</html>

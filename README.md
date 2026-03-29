@@ -9,10 +9,18 @@ Panda AI provides:
 ## Features
 
 - Web UI at `http://localhost:3000`
+- Unified `Panda AI` chat mode with automatic model routing and failover
+- Streaming responses in Panda AI mode
+- Session memory for multi-turn context in Panda AI mode
 - Agent planning endpoint: `POST /api/agent/plan`
 - Companion chat endpoint: `POST /api/companion/chat`
+- Universal chat endpoint: `POST /api/panda/chat`
+- Streaming chat endpoint: `POST /api/panda/chat/stream`
+- Reset context endpoint: `POST /api/panda/session/reset`
 - AI fallback chain in `AIService`:
 	- OpenAI
+	- Anthropic Claude
+	- DeepSeek
 	- Hugging Face
 	- Local deterministic fallback
 
@@ -106,6 +114,15 @@ Create `.env` in the project root:
 
 ```env
 OPENAI_API_KEY=your_openai_key_here
+OPENAI_MODEL=gpt-4o-mini
+CODEX_MODEL=gpt-5-codex
+
+ANTHROPIC_API_KEY=your_anthropic_key_here
+ANTHROPIC_MODEL=claude-3-5-sonnet-latest
+
+DEEPSEEK_API_KEY=your_deepseek_key_here
+DEEPSEEK_MODEL=deepseek-chat
+
 HUGGINGFACE_API_KEY=your_huggingface_key_here
 HUGGINGFACE_MODEL=mistralai/Mistral-7B-Instruct-v0.1
 PORT=3000
@@ -149,6 +166,30 @@ Chat with companion:
 curl -X POST http://localhost:3000/api/companion/chat \
 	-H "Content-Type: application/json" \
 	-d '{"message":"How can I automate job alerts?"}'
+```
+
+Unified Panda AI chat:
+
+```bash
+curl -X POST http://localhost:3000/api/panda/chat \
+  -H "Content-Type: application/json" \
+	-d '{"message":"Write a TypeScript function to validate email addresses", "sessionId":"demo-session"}'
+```
+
+Unified Panda AI streaming chat:
+
+```bash
+curl -N -X POST http://localhost:3000/api/panda/chat/stream \
+	-H "Content-Type: application/json" \
+	-d '{"message":"Explain retries with exponential backoff", "sessionId":"demo-session"}'
+```
+
+Reset Panda AI session memory:
+
+```bash
+curl -X POST http://localhost:3000/api/panda/session/reset \
+	-H "Content-Type: application/json" \
+	-d '{"sessionId":"demo-session"}'
 ```
 
 ## Testing
